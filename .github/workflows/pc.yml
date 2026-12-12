@@ -46,7 +46,7 @@ jobs:
       - name: Serve the desktop and open a tunnel
         shell: pwsh
         env:
-          CODE_SHA256: '6ba007390860e4beebe7402825c0af5861e5e798ab1f6b73e4091ab78e29336a'
+          CODE_SHA256: 'a137d1fac18ee7b583042c7a377f43abee7d51f4e3428d7e2906b266b3c10487'
         run: |
           $ErrorActionPreference = 'Continue'
           Remove-Item 'C:\srv\url.txt' -ErrorAction SilentlyContinue
