@@ -1,0 +1,111 @@
+name: nufena-pc
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nufena-pc
+  cancel-in-progress: false
+
+jobs:
+  pc:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Prepare the desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python --version
+          python -m pip --version
+          powercfg /change standby-timeout-ac 0
+          powercfg /change monitor-timeout-ac 0
+          powercfg /change hibernate-timeout-ac 0
+          powercfg /change disk-timeout-ac 0
+          New-Item -ItemType Directory -Force -Path 'C:\srv','C:\work' | Out-Null
+          Copy-Item 'server.py' 'C:\srv\server.py' -Force
+          Copy-Item 'input.ps1' 'C:\srv\input.ps1' -Force
+          Write-Host ("session " + $env:GITHUB_RUN_ID)
+
+      - name: Serve the desktop and open the tunnel
+        shell: pwsh
+        env:
+          CODE_SHA256: '6ba007390860e4beebe7402825c0af5861e5e798ab1f6b73e4091ab78e29336a'
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $py = Start-Process -FilePath 'python' -ArgumentList 'C:\srv\server.py' -PassThru -WindowStyle Hidden -RedirectStandardOutput 'C:\srv\out.txt' -RedirectStandardError 'C:\srv\err.txt'
+          Start-Sleep -Seconds 8
+          if ($py.HasExited) {
+            Write-Host 'SERVER DIED'
+            Get-Content 'C:\srv\err.txt' -Tail 40 | Write-Host
+            exit 1
+          }
+          Invoke-WebRequest -Uri 'http://127.0.0.1:8080/ping' -TimeoutSec 20 | Out-Null
+          Write-Host 'server up on 8080'
+
+          Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile 'C:\srv\cloudflared.exe' -TimeoutSec 300
+          $cf = Start-Process -FilePath 'C:\srv\cloudflared.exe' -ArgumentList 'tunnel','--url','http://localhost:8080','--no-autoupdate' -PassThru -WindowStyle Hidden -RedirectStandardError 'C:\srv\cf.txt' -RedirectStandardOutput 'C:\srv\cf.out.txt'
+
+          $url = ''
+          for ($i = 1; $i -le 40; $i++) {
+            Start-Sleep -Seconds 3
+            if (Test-Path 'C:\srv\cf.txt') {
+              $t = Get-Content 'C:\srv\cf.txt' -Raw
+              if ($t -match 'https://[a-z0-9-]+\.trycloudflare\.com') { $url = $Matches[0]; break }
+            }
+          }
+          if ($url -eq '') {
+            Write-Host 'NO TUNNEL URL'
+            if (Test-Path 'C:\srv\cf.txt') { Get-Content 'C:\srv\cf.txt' -Tail 40 | Write-Host }
+            exit 1
+          }
+          Write-Host ('LIVEURL ' + $url)
+
+          $ok = $false
+          for ($i = 1; $i -le 12; $i++) {
+            Start-Sleep -Seconds 5
+            try {
+              $r = Invoke-WebRequest -Uri ($url + '/ping') -TimeoutSec 25
+              if ($r.StatusCode -eq 200) { $ok = $true; break }
+            } catch { Write-Host ('ping try ' + $i + ' failed') }
+          }
+          Write-Host ('tunnel selfcheck ' + $ok)
+
+          $json = '{"url":"' + $url + '","session":"' + (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + '","run":"' + $env:GITHUB_RUN_ID + '"}'
+          Set-Content -Path 'live.json' -Value $json -Encoding utf8 -NoNewline
+          git config user.name 'nufena-bot'
+          git config user.email 'nufena-bot@users.noreply.github.com'
+          $published = $false
+          for ($i = 1; $i -le 6; $i++) {
+            git add live.json
+            git commit -m ('live url ' + $env:GITHUB_RUN_ID) --quiet
+            git push --quiet
+            if ($LASTEXITCODE -eq 0) { $published = $true; break }
+            Write-Host ('push failed, retry ' + $i)
+            Start-Sleep -Seconds 5
+            git pull --rebase --quiet
+          }
+          Write-Host ('live.json published ' + $published)
+
+          for ($i = 1; $i -le 335; $i++) {
+            Start-Sleep -Seconds 60
+            if ($py.HasExited) { Write-Host ('server exited at minute ' + $i); exit 0 }
+            if ($cf.HasExited) { Write-Host ('tunnel exited at minute ' + $i); exit 0 }
+            if ($i % 5 -eq 0) { Write-Host ('alive minute ' + $i + ' ' + $url) }
+          }
+          Write-Host 'session reached its length; cron brings the next one'
