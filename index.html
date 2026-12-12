@@ -1,97 +1,19 @@
 <!doctype html>
-<html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nufena PC</title>
 <style>
- :root{color-scheme:dark}
- body{margin:0;background:#0b0c0e;color:#eceff4;font:16px system-ui,-apple-system,sans-serif;
-      height:100dvh;display:flex;flex-direction:column;overflow:hidden}
- header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#14161a;border-bottom:1px solid #24262c;flex:none}
- header b{font-weight:600;letter-spacing:.2px}
- #st{font-size:13px;color:#8b93a1;margin-left:auto;text-align:right}
- #st.live{color:#7ddc8b}
- #st.dead{color:#e0a45e}
- #gate{padding:22px 16px;display:flex;flex-direction:column;gap:12px;max-width:420px;margin:0 auto}
- #gate p{margin:0;color:#9aa2b1;font-size:15px;line-height:1.5}
- #gate input{font-size:17px;padding:12px;background:#1a1d23;color:#eceff4;border:1px solid #31353d;border-radius:10px}
- #gate button{font-size:17px;padding:12px;background:#2b6ef2;color:#fff;border:0;border-radius:10px}
- #err{color:#e0736a;font-size:14px;min-height:18px}
- #wrap{flex:1;min-height:0;display:none}
- iframe{width:100%;height:100%;border:0;background:#000}
-</style></head><body>
-<header><b>Nufena PC</b><span id="st">checking…</span></header>
-<div id="gate">
-  <p>The Windows machine is behind one access code. Enter it once; this phone remembers it.</p>
-  <input id="code" placeholder="access code" autocapitalize="off" autocorrect="off" spellcheck="false">
-  <div id="err"></div>
-  <button onclick="save()">Open the machine</button>
-</div>
-<div id="wrap"><iframe id="f" allow="clipboard-read;clipboard-write" referrerpolicy="no-referrer"></iframe></div>
-<script>
-var LIVE = 'live.json';
-var code = localStorage.getItem('nufena_code') || '';
-var cur = null, timer = null;
-
-function st(t, cls){
-  var el = document.getElementById('st');
-  el.textContent = t;
-  el.className = cls || '';
-}
-function showGate(){
-  document.getElementById('gate').style.display = 'flex';
-  document.getElementById('wrap').style.display = 'none';
-  document.getElementById('code').value = code;
-}
-function showFrame(){
-  document.getElementById('gate').style.display = 'none';
-  document.getElementById('wrap').style.display = 'block';
-}
-function save(){
-  var v = document.getElementById('code').value.trim();
-  if(!v){ document.getElementById('err').textContent = 'Type the code first.'; return; }
-  code = v;
-  localStorage.setItem('nufena_code', code);
-  document.getElementById('err').textContent = '';
-  tick();
-}
-function setFrame(url){
-  var src = url + '/?k=' + encodeURIComponent(code);
-  var f = document.getElementById('f');
-  if(f.getAttribute('data-src') !== src){
-    f.setAttribute('data-src', src);
-    f.src = src;
-  }
-  showFrame();
-}
-async function tick(){
-  if(!code){ showGate(); st('waiting for the code'); return; }
-  var j = null;
-  try{
-    var r = await fetch(LIVE + '?t=' + Date.now(), {cache:'no-store'});
-    if(r.ok) j = await r.json();
-  }catch(e){}
-  if(!j || !j.url){
-    st(j && j.dead_at ? 'machine is down, it comes back by itself' : 'machine starting…', 'dead');
-    setTimeout(tick, 8000);
-    return;
-  }
-  try{
-    var p = await fetch(j.url + '/ping', {cache:'no-store', mode:'cors'});
-    if(!p.ok) throw new Error('ping');
-  }catch(e){
-    st('machine restarting…', 'dead');
-    setTimeout(tick, 8000);
-    return;
-  }
-  st('live', 'live');
-  if(cur !== j.url){ cur = j.url; setFrame(cur); }
-  setTimeout(tick, 12000);
-}
-window.addEventListener('load', function(){
-  document.getElementById('code').addEventListener('keydown', function(e){
-    if(e.key === 'Enter') save();
-  });
-  tick();
-});
-</script>
-</body></html>
+  :root { color-scheme: dark; font: 100% system-ui,sans-serif; }
+  body { margin: 0; background: #0b0c0e; color: #eceff4; }
+  header { padding: 1rem; border-bottom: 1px solid #31353d; font-weight: 600; }
+  main { max-width: 30rem; margin: 4rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; } p { color: #b1b9c6; line-height: 1.5; }
+</style>
+<header>Nufena PC</header>
+<main>
+  <h1>Windows desktop offline</h1>
+  <p>No Windows session is available at this address.</p>
+</main>
+<script>try { localStorage.removeItem('nufena_code'); } catch (_) {}</script>
+</html>
